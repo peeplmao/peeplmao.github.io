@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>im sowy</title>
+</head>
+<body>
+
+  <h1>will yu forgive me?</h1>
+
+  <button id="btn1" onclick="alert('YAAAAAAAAAAY I LOVE YOU SO MUCH I LOVE YOU SO MUCH I LOVE YOU SO MUCH I LOVE YOU SO MUCH I LOVE YOU SO MUCH I LOVE YOU SO MUCH ')">YES (if you dont pick this you hate me)</button>
+
+  <button id="buttonthatispressedifmygirlfriendhatesme" onclick="alertthingy()">no fuck you and im gonna punch you in the face and on your stomach. also im gonna kick you in the balls (this also applies if you say yes) </button>
+
+  <script>
+    var clicks = 0;
+
+    function alertthingy() {
+      clicks++;
+      alert('>:( only forgiving allowed');
+
+      var buttonthatispressedifmygirlfriendhatesme = document.getElementById('buttonthatispressedifmygirlfriendhatesme');
+
+      if (clicks >= 4) {
+        buttonthatispressedifmygirlfriendhatesme.style.display = 'none';
+      } else {
+        var sizeofbutton = 100 - (clicks * 20);
+        buttonthatispressedifmygirlfriendhatesme.style.fontSize = sizeofbutton + '%';
+      }
+    }
+  </script>
+
+</body>
+</html>
