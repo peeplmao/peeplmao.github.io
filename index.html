@@ -144,7 +144,7 @@ A.onplay=A.onpause=render;A.ontimeupdate=npTick;
 const fmt=t=>{t=Math.max(0,t|0);return(t/60|0)+':'+String(t%60).padStart(2,'0')};
 let mode='local';
 const isSp=()=>mode==='sp';
-const SP_ID='';   /* paste your Spotify Client ID here */
+const SP_ID='7d6f960dc636472794b7c5bc3abf008f';   /* paste your Spotify Client ID here */
 const SP_REDIR=location.origin+location.pathname.replace(/index\.html$/,'');
 const SP_SCOPE='user-read-playback-state user-modify-playback-state user-library-read playlist-read-private';
 let tok=null;try{tok=JSON.parse(localStorage.getItem('pod-sp'))}catch(e){}
