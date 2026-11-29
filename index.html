@@ -178,7 +178,12 @@ async function spCallback(){
 async function sp(path,opt={}){
   if(!tok)throw'auth';
   if(Date.now()>tok.e)await spToken({grant_type:'refresh_token',refresh_token:tok.r});
-  const r=await fetch('https://api.spotify.com/v1'+path,{...opt,headers:{Authorization:'Bearer '+tok.a,'Content-Type':'application/json'}});
+  let r,tries=0;
+  for(;;){
+    r=await fetch('https://api.spotify.com/v1'+path,{...opt,headers:{Authorization:'Bearer '+tok.a,'Content-Type':'application/json'}});
+    if(r.status!==429||++tries>3)break;
+    await new Promise(f=>setTimeout(f,Math.min(8,+r.headers.get('Retry-After')||2)*1000));
+  }
   if(r.status===204||r.status===202)return null;
   const j=await r.json().catch(()=>null);
   if(!r.ok)throw{status:r.status,...(j&&j.error)};return j;
@@ -206,14 +211,14 @@ async function spPlay(body,shuf){
     await sp('/me/player/shuffle?state='+!!shuf+'&device_id='+d.id,{method:'PUT'});
     await sp('/me/player/play?device_id='+d.id,{method:'PUT',body:JSON.stringify(body)});
     mode='sp';SPS.track=null;SPS.playing=true;push(npScreen());setTimeout(spPoll,700);
-  }catch(e){msg('Spotify: '+(e.reason||e.message||'error'))}
+  }catch(e){msg('Spotify: '+(e.reason||e.message||'error')+(e.status?' ('+e.status+')':''))}
 }
 async function spCmd(c,put){
   try{
     await sp('/me/player/'+c,{method:put?'PUT':'POST'});
     if(c==='pause')SPS.playing=false;else if(c==='play'){SPS.playing=true;SPS.t=Date.now()}
     setTimeout(spPoll,400);render();
-  }catch(e){msg('Spotify: '+(e.reason||e.message||'error'))}
+  }catch(e){msg('Spotify: '+(e.reason||e.message||'error')+(e.status?' ('+e.status+')':''))}
 }
 let seekT;
 function spSeek(ms){
@@ -234,6 +239,7 @@ async function getAll(path){let a=[];while(path){const j=await sp(path);a=a.conc
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 const lsSet=(k,v)=>{try{const b=k.slice(0,k.indexOf('@')+1);for(let i=localStorage.length-1;i>=0;i--){const x=localStorage.key(i);if(x&&x!==k&&x.startsWith(b))localStorage.removeItem(x)}localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const spCache={};
+try{Object.keys(localStorage).filter(k=>/^pod-pl-|^pod-liked@/.test(k)).forEach(k=>localStorage.removeItem(k))}catch(e){}
 const spState=k=>spCache[k]||(spCache[k]={l:[],pos:0,n:0,done:false,started:false,err:0});
 /* walks every page of a track list; entries are [title, artist, uri, position] */
 async function pageAll(st,path,pick,keyFn){
@@ -243,7 +249,9 @@ async function pageAll(st,path,pick,keyFn){
       const j=await sp(path);
       if(first){first=false;st.key=keyFn(j);const c=lsGet(st.key);if(c){st.l=c;st.n=c.length;st.done=true;render();return}}
       st.n=j.total||st.n;
-      (j.items||[]).forEach(x=>{const t=pick(x);st.pos++;if(t&&t.uri)st.l.push([t.name,((t.artists||[])[0]||{}).name||'',t.uri,st.pos-1])});
+      const base=typeof j.offset==='number'?j.offset:st.pos,pg=j.items||[];
+      pg.forEach((x,i)=>{const t=pick(x);if(t&&t.uri)st.l.push([t.name,((t.artists||[])[0]||{}).name||'',t.uri,base+i])});
+      st.pos=base+pg.length;
       path=j.next?j.next.replace('https://api.spotify.com/v1',''):null;
       render();
     }
@@ -251,7 +259,11 @@ async function pageAll(st,path,pick,keyFn){
   }catch(e){st.err=e.status||1;if(e.status===403&&!st.l.length)st.hidden=true}
   st.done=true;render();
 }
-const spPlayEntry=(st,e,ctx)=>ctx?spPlay({context_uri:ctx,offset:{position:e[3]}}):spPlay({uris:st.l.filter(x=>x[3]>=e[3]).slice(0,50).map(x=>x[2])});
+const spPlayEntry=(st,e)=>{
+  if(e[2].startsWith('spotify:local:')){msg('Local files cannot be played here');return}
+  const u=st.l.filter(x=>x[3]>=e[3]&&!x[2].startsWith('spotify:local:')).slice(0,100).map(x=>x[2]);
+  return spPlay({uris:u});
+};
 function spFind(st,ctx){
   const w=(prompt('Search this list')||'').trim().toLowerCase();if(!w)return;
   if(!st.done)msg('Still loading. Searching loaded songs.');
@@ -272,10 +284,10 @@ function spRows(st,ctx){
   return st.rows=head.concat(st.l.map(e=>({t:e[0],r:e[1],act:()=>spPlayEntry(st,e,ctx)})),tail);
 }
 const plScreen=p=>{const st=spState('pl:'+p.id);return{title:p.name,sel:0,items:()=>{
-  if(!st.started){st.started=true;pageAll(st,'/playlists/'+p.id+'/items?limit=50',x=>x&&(x.item||x.track),()=>'pod-pl-'+p.id+'@'+p.snapshot_id)}
+  if(!st.started){st.started=true;pageAll(st,'/playlists/'+p.id+'/items?limit=50',x=>x&&(x.item||x.track),()=>'pod-pl2-'+p.id+'@'+p.snapshot_id)}
   return spRows(st,p.uri)}}};
 const likedScreen=()=>{const st=spState('liked');return{title:'Liked Songs',sel:0,items:()=>{
-  if(!st.started){st.started=true;pageAll(st,'/me/tracks?limit=50',x=>x&&x.track,j=>'pod-liked@'+j.total)}
+  if(!st.started){st.started=true;pageAll(st,'/me/tracks?limit=50',x=>x&&x.track,j=>'pod-liked2@'+j.total)}
   return spRows(st,null)}}};
 function spSearch(){
   const w=prompt('Search Spotify');if(!w)return;
